@@ -2,11 +2,12 @@ package com.lw.creatcodeapp.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.lw.creatcodeapp.ai.tools.*;
+import com.lw.creatcodeapp.ai.tools.ToolManager;
 import com.lw.creatcodeapp.exception.BusinessException;
 import com.lw.creatcodeapp.exception.ErrorCode;
 import com.lw.creatcodeapp.model.enums.CodeGenTypeEnum;
 import com.lw.creatcodeapp.service.ChatHistoryService;
+import com.lw.creatcodeapp.utils.SpringContextUtil;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
@@ -17,6 +18,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 
 import java.time.Duration;
 
@@ -28,20 +30,14 @@ import java.time.Duration;
 @Slf4j
 public class AiCodeGeneratorServiceFactory {
 
-        @Resource
+        @Resource(name = "openAiChatModel")
         private ChatModel chatModel;
-
-        @Resource
-        private StreamingChatModel openAiStreamingChatModel;
 
         @Resource
         private RedisChatMemoryStore redisChatMemoryStore;
 
         @Resource
         private ChatHistoryService chatHistoryService;
-
-        @Resource
-        private StreamingChatModel reasoningStreamingChatModel;
 
         @Resource
         private ToolManager toolManager;
@@ -66,20 +62,29 @@ public class AiCodeGeneratorServiceFactory {
                 // 根据代码生成类型选择不同的模型配置
                 return switch (codeGenType) {
                         // Vue 项目生成使用推理模型
-                        case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
-                                .streamingChatModel(reasoningStreamingChatModel)
-                                .chatMemoryProvider(memoryId -> chatMemory)
-                                .tools(toolManager.getAllTools())
-                                .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
-                                        toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()
-                                ))
-                                .build();
+                        case VUE_PROJECT ->{
+                                //使用多例模式的StreamingChatmodel解决并发问题
+                                StreamingChatModel reasoningStreamingChatModel = SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
+                                yield AiServices.builder(AiCodeGeneratorService.class)
+                                        .streamingChatModel(reasoningStreamingChatModel)
+                                        .chatMemoryProvider(memoryId -> chatMemory)
+                                        .tools(toolManager.getAllTools())
+                                        .hallucinatedToolNameStrategy(ToolExecutionRequest -> ToolExecutionResultMessage.from(
+                                                ToolExecutionRequest,"Error: The tool execution failed." + ToolExecutionRequest.name()
+                                        ))
+                                        .build();
+                        }
                         // HTML 和多文件生成使用默认模型
-                        case HTML, MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
-                                .chatModel(chatModel)
-                                .streamingChatModel(openAiStreamingChatModel)
-                                .chatMemory(chatMemory)
-                                .build();
+                        case HTML, MULTI_FILE -> {
+                                //使用多例模式的StreamingChatmodel解决并发问题
+                                StreamingChatModel openAiStreamingChatModel = SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
+                                yield  AiServices.builder(AiCodeGeneratorService.class)
+                                        .chatModel(chatModel)
+                                        .streamingChatModel(openAiStreamingChatModel)
+                                        .chatMemory(chatMemory)
+                                        .build();
+
+                        }
                         default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
                                 "不支持的代码生成类型: " + codeGenType.getValue());
                 };
@@ -92,6 +97,7 @@ public class AiCodeGeneratorServiceFactory {
          * @return
          */
         @Bean
+        @DependsOn("springContextUtil")
         public AiCodeGeneratorService aiCodeGeneratorService() {
                 return getAiCodeGeneratorService(0);
         }
