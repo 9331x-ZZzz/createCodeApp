@@ -29,6 +29,8 @@ knife4j:
 
 langchain4j:
   open-ai:
+    profile:
+      active: local
     chat-model:
       base-url: https://api.deepseek.com
       api-key: <Your API Key>
