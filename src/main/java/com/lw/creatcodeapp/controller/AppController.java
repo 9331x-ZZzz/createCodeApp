@@ -33,6 +33,7 @@ import reactor.core.publisher.Mono;
 
 import java.io.File;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -363,6 +364,56 @@ public class AppController {
                                 .data("")
                                 .build()
                 ));
+    }
+
+    /**
+     * 获取应用的构建状态
+     * @param appId 应用ID
+     * @param request HTTP请求对象
+     * @return 返回包含构建状态信息的BaseResponse对象
+     */
+    @GetMapping("/build/status/{appId}")
+    public BaseResponse<Map<String, Object>> getBuildStatus(@PathVariable Long appId, HttpServletRequest request) {
+        // 参数校验和权限检查
+    // 检查应用ID是否有效，如果无效则抛出参数错误异常
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
+    // 获取当前登录用户信息
+        User loginUser = userService.getLoginUser(request);
+    // 根据应用ID获取应用信息
+        App app = appService.getById(appId);
+    // 检查应用是否存在，如果不存在则抛出未找到异常
+        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
+
+    // 权限检查：只有应用所有者或管理员可以查询构建状态
+        if (!app.getUserId().equals(loginUser.getId()) && !UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限查询构建状态");
+        }
+        // 检查构建状态
+    // 构建项目路径：代码输出根目录 + vue项目 + 应用ID
+        String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + "vue_project_" + appId;
+        File projectDir = new File(projectPath);
+        File distDir = new File(projectDir, "dist");
+    // 创建构建状态结果集
+        Map<String, Object> buildStatus = new HashMap<>();
+    // 添加应用ID到结果集
+        buildStatus.put("appId", appId);
+    // 添加项目目录是否存在标志
+        buildStatus.put("projectExists", projectDir.exists());
+    // 添加dist目录是否存在标志
+        buildStatus.put("distExists", distDir.exists());
+        buildStatus.put("isBuilding", false); // 同步构建模式下总是false
+        if (distDir.exists()) {
+            buildStatus.put("status", "completed");
+            buildStatus.put("message", "构建已完成");
+            buildStatus.put("buildTime", distDir.lastModified());
+        } else if (projectDir.exists()) {
+            buildStatus.put("status", "pending");
+            buildStatus.put("message", "项目已生成，等待构建");
+        } else {
+            buildStatus.put("status", "not_found");
+            buildStatus.put("message", "项目不存在");
+        }
+        return ResultUtils.success(buildStatus);
     }
 
 }

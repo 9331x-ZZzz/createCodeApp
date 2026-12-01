@@ -2,6 +2,7 @@ package com.lw.creatcodeapp.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.lw.creatcodeapp.ai.guardrail.PromptSafetyInputGuardrail;
 import com.lw.creatcodeapp.ai.tools.ToolManager;
 import com.lw.creatcodeapp.exception.BusinessException;
 import com.lw.creatcodeapp.exception.ErrorCode;
@@ -69,6 +70,9 @@ public class AiCodeGeneratorServiceFactory {
                                         .streamingChatModel(reasoningStreamingChatModel)
                                         .chatMemoryProvider(memoryId -> chatMemory)
                                         .tools(toolManager.getAllTools())
+                                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
+                                         //.outputGuardrails(new RetryOutputGuardrail())  // 添加输出护轨,为了流式输出这里不使用
+                                        // .maxSequentialToolsInvocations() //最大工具调用次数，根据实际测试给定次数
                                         .hallucinatedToolNameStrategy(ToolExecutionRequest -> ToolExecutionResultMessage.from(
                                                 ToolExecutionRequest,"Error: The tool execution failed." + ToolExecutionRequest.name()
                                         ))
@@ -82,6 +86,7 @@ public class AiCodeGeneratorServiceFactory {
                                         .chatModel(chatModel)
                                         .streamingChatModel(openAiStreamingChatModel)
                                         .chatMemory(chatMemory)
+                                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
                                         .build();
 
                         }
