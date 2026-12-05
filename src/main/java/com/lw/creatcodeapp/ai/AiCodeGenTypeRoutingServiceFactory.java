@@ -21,9 +21,9 @@ public class AiCodeGenTypeRoutingServiceFactory {
      */
     public AiCodeGenTypeRoutingService createAiCodeGenTypeRoutingService() {
         // 动态获取多例的路由 ChatModel，支持并发
-        ChatModel chatModel = SpringContextUtil.getBean("routingChatModelPrototype", ChatModel.class);
+        ChatModel routingChatModel = SpringContextUtil.getBean("routingChatModelPrototype", ChatModel.class);
         return AiServices.builder(AiCodeGenTypeRoutingService.class)
-                .chatModel(chatModel)
+                .chatModel(routingChatModel)
                 .build();
     }
 
